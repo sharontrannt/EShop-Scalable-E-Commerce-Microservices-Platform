@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>EShop — Product</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div id="navbar-placeholder"></div>
+<div class="page container" id="detail-root">
+  <p class="text-muted">Loading…</p>
+</div>
+<script src="/js/app.js"></script>
+<script>
+(async () => {
+  await CartState.refresh();
+  renderNavbar();
+
+  const id = new URLSearchParams(window.location.search).get('id');
+  if (!id) { window.location.href = '/pages/products.html'; return; }
+
+  try {
+    const p = await productApi.getById(id);
+    document.title = `EShop — ${p.name}`;
+    const img = imgOrPlaceholder(p.imageUrl, p.name);
+
+    document.getElementById('detail-root').innerHTML = `
+      <a href="/pages/products.html" style="display:inline-flex;align-items:center;gap:.4rem;color:var(--muted);margin-bottom:1.5rem;font-size:.875rem">
+        ← Back to products
+      </a>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:start">
+        <div style="border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow-md)">
+          <img id="main-img" src="${img}" alt="${p.name}"
+            onerror="this.src='${imgOrPlaceholder('',p.name)}'"
+            style="width:100%;aspect-ratio:4/3;object-fit:cover"/>
+        </div>
+        <div>
+          ${p.category ? `<span style="font-size:.75rem;font-weight:600;text-transform:uppercase;color:var(--primary)">${p.category.name}</span>` : ''}
+          <h1 style="font-size:1.75rem;font-weight:700;margin:.5rem 0 .75rem">${p.name}</h1>
+          ${p.sku ? `<p style="color:var(--muted);font-size:.8rem;margin-bottom:1rem">SKU: ${p.sku}</p>` : ''}
+          <p style="font-size:2rem;font-weight:800;color:var(--primary);margin-bottom:1.25rem">${formatCurrency(p.price)}</p>
+          <p style="color:var(--muted);line-height:1.8;margin-bottom:1.5rem">${p.description || 'No description available.'}</p>
+          <p style="font-size:.875rem;font-weight:600;margin-bottom:1.5rem;color:${p.stock > 0 ? 'var(--success)' : 'var(--danger)'}">
+            ${p.stock > 0 ? `✓ In stock (${p.stock} available)` : '✗ Out of stock'}
+          </p>
+          ${p.stock > 0 ? `
+            <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1.25rem">
+              <span style="font-size:.875rem;font-weight:500">Quantity:</span>
+              <div class="qty-stepper">
+                <button id="qty-dec">−</button>
+                <span id="qty-val">1</span>
+                <button id="qty-inc">+</button>
+              </div>
+              <span style="font-size:.875rem;color:var(--muted)">Max: ${p.stock}</span>
+            </div>
+            <button class="btn btn-primary btn-lg" style="width:100%" id="add-btn">
+              🛒 Add to Cart
+            </button>
+          ` : ''}
+        </div>
+      </div>`;
+
+    // qty stepper
+    let qty = 1;
+    const qtyVal = document.getElementById('qty-val');
+    document.getElementById('qty-dec')?.addEventListener('click', () => { if (qty > 1) { qty--; qtyVal.textContent = qty; }});
+    document.getElementById('qty-inc')?.addEventListener('click', () => { if (qty < p.stock) { qty++; qtyVal.textContent = qty; }});
+
+    document.getElementById('add-btn')?.addEventListener('click', async () => {
+      const user = Auth.getUser();
+      if (!user) { window.location.href = '/pages/login.html'; return; }
+      const btn = document.getElementById('add-btn');
+      btn.disabled = true;
+      try {
+        await cartApi.addItem(user.id, { productId:p.id, productName:p.name, productImageUrl:p.imageUrl, price:p.price, quantity:qty });
+        CartState.set(CartState.count + qty);
+        toast.success(`${p.name} (×${qty}) added to cart!`);
+      } catch(e) { toast.error(e.message); }
+      finally { btn.disabled = false; }
+    });
+
+  } catch (e) {
+    document.getElementById('detail-root').innerHTML = `<p class="text-muted">Product not found.</p>`;
+  }
+})();
+</script>
+</body>
+</html>

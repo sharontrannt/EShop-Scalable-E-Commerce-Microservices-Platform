@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>EShop — Order Detail</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div id="navbar-placeholder"></div>
+<div class="page container" style="max-width:700px" id="root"><p class="text-muted">Loading…</p></div>
+<script src="/js/app.js"></script>
+<script>
+(async () => {
+  if (!requireLogin()) return;
+  await CartState.refresh();
+  renderNavbar();
+
+  const id = new URLSearchParams(window.location.search).get('id');
+  if (!id) { window.location.href = '/pages/orders.html'; return; }
+
+  const root = document.getElementById('root');
+  try {
+    const o = await orderApi.getById(id);
+    document.title = `EShop — ${o.orderNumber}`;
+    root.innerHTML = `
+      <a href="/pages/orders.html" style="display:inline-flex;align-items:center;gap:.4rem;color:var(--muted);margin-bottom:1.5rem;font-size:.875rem">← Back to orders</a>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem">
+        <div>
+          <h1 style="font-weight:700;font-size:1.5rem">${o.orderNumber}</h1>
+          <p class="text-muted text-sm">Placed on ${formatDate(o.createdAt)}</p>
+        </div>
+        ${statusBadge(o.status)}
+      </div>
+
+      <div class="card" style="margin-bottom:1rem">
+        <div class="card-body">
+          <h3 style="font-weight:700;margin-bottom:1rem">Items</h3>
+          ${o.items.map(item => {
+            const img = imgOrPlaceholder(item.productImageUrl, item.productName);
+            return `
+            <div style="display:flex;gap:1rem;align-items:center;padding-bottom:.875rem;border-bottom:1px solid var(--border);margin-bottom:.875rem">
+              <img src="${img}" alt="${item.productName}" onerror="this.src='${imgOrPlaceholder('',item.productName)}'"
+                style="width:64px;height:64px;object-fit:cover;border-radius:var(--radius);flex-shrink:0"/>
+              <div style="flex:1">
+                <p style="font-weight:600">${item.productName}</p>
+                <p class="text-muted text-sm">${formatCurrency(item.price)} × ${item.quantity}</p>
+              </div>
+              <p style="font-weight:700">${formatCurrency(item.subtotal)}</p>
+            </div>`;
+          }).join('')}
+          <div style="display:flex;justify-content:flex-end;font-weight:700;font-size:1.05rem">
+            Total: <span style="color:var(--primary);margin-left:.5rem">${formatCurrency(o.totalAmount)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="gap:1rem">
+        <div class="card"><div class="card-body">
+          <p class="text-muted text-sm" style="margin-bottom:.25rem">SHIPPING ADDRESS</p>
+          <p style="font-weight:500">${o.shippingAddress}</p>
+        </div></div>
+        <div class="card"><div class="card-body">
+          <p class="text-muted text-sm" style="margin-bottom:.25rem">PAYMENT</p>
+          <p style="font-weight:500">${o.paymentMethod || '—'}</p>
+          ${o.paymentId ? `<p class="text-muted text-sm">ID: ${o.paymentId}</p>` : ''}
+        </div></div>
+      </div>`;
+  } catch(e) {
+    root.innerHTML = `<p class="text-muted">Order not found.</p>`;
+  }
+})();
+</script>
+</body>
+</html>

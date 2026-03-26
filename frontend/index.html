@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>EShop — Home</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+
+<div id="navbar-placeholder"></div>
+
+<!-- Hero -->
+<section class="hero">
+  <div class="container">
+    <span class="hero-tag">✨ New Arrivals 2024</span>
+    <h1>Shop the Latest<br><span class="hero-highlight">Trends & Deals</span></h1>
+    <p>Discover thousands of products with fast delivery and secure payments.</p>
+    <div class="hero-actions">
+      <a href="/pages/products.html" class="btn btn-primary btn-lg">Shop Now →</a>
+      <a href="/pages/register.html" class="btn btn-secondary btn-lg" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.3)">Create Account</a>
+    </div>
+  </div>
+</section>
+
+<!-- Features -->
+<section class="features-bar">
+  <div class="container features-grid">
+    <div class="feature-item"><div class="feature-icon">🚚</div><div><strong>Free Shipping</strong><span>Orders over $50</span></div></div>
+    <div class="feature-item"><div class="feature-icon">🔒</div><div><strong>Secure Payments</strong><span>100% safe checkout</span></div></div>
+    <div class="feature-item"><div class="feature-icon">🔄</div><div><strong>Easy Returns</strong><span>30-day policy</span></div></div>
+    <div class="feature-item"><div class="feature-icon">💬</div><div><strong>24/7 Support</strong><span>Always here</span></div></div>
+  </div>
+</section>
+
+<!-- Categories -->
+<section class="section container">
+  <div class="section-header">
+    <h2>Shop by Category</h2>
+    <a href="/pages/products.html" class="see-all">See all →</a>
+  </div>
+  <div id="categories-grid" class="grid-4" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">
+    <!-- JS rendered -->
+  </div>
+</section>
+
+<!-- Featured Products -->
+<section class="section container">
+  <div class="section-header">
+    <h2>Featured Products</h2>
+    <a href="/pages/products.html" class="see-all">View all →</a>
+  </div>
+  <div id="products-grid" class="grid-4">
+    <!-- skeletons -->
+    ${Array(8).fill('<div class="skeleton" style="height:310px"></div>').join('')}
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta-banner">
+  <div class="container">
+    <h2>Ready to start shopping?</h2>
+    <p>Join thousands of happy customers today.</p>
+    <a href="/pages/register.html" class="btn btn-primary btn-lg">Get Started Free</a>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer style="background:#1e293b;color:#94a3b8;padding:3rem 0 1.5rem;margin-top:0">
+  <div class="container">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:2rem;margin-bottom:2rem">
+      <div><h3 style="color:#fff;margin-bottom:.5rem">🛍️ EShop</h3><p style="font-size:.875rem;line-height:1.7">Scalable e-commerce built with Spring Boot microservices.</p></div>
+      <div>
+        <h4 style="color:#fff;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;margin-bottom:.75rem">Shop</h4>
+        <div style="display:flex;flex-direction:column;gap:.4rem;font-size:.875rem">
+          <a href="/pages/products.html" style="color:#94a3b8">Products</a>
+          <a href="/pages/cart.html" style="color:#94a3b8">Cart</a>
+        </div>
+      </div>
+      <div>
+        <h4 style="color:#fff;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;margin-bottom:.75rem">Account</h4>
+        <div style="display:flex;flex-direction:column;gap:.4rem;font-size:.875rem">
+          <a href="/pages/login.html"   style="color:#94a3b8">Login</a>
+          <a href="/pages/orders.html"  style="color:#94a3b8">My Orders</a>
+          <a href="/pages/profile.html" style="color:#94a3b8">Profile</a>
+        </div>
+      </div>
+      <div>
+        <h4 style="color:#fff;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;margin-bottom:.75rem">Tech Stack</h4>
+        <div style="font-size:.8rem;display:flex;flex-direction:column;gap:.3rem">
+          <span>Spring Boot 3 · Java 17</span><span>MySQL 8</span>
+          <span>Docker &amp; Compose</span><span>Eureka Discovery</span><span>Vanilla JS</span>
+        </div>
+      </div>
+    </div>
+    <div style="border-top:1px solid #334155;padding-top:1.5rem;text-align:center;font-size:.8rem">
+      © <span id="yr"></span> EShop — Scalable E-Commerce Microservices Platform
+    </div>
+  </div>
+</footer>
+
+<script src="/js/app.js"></script>
+<script>
+document.getElementById('yr').textContent = new Date().getFullYear();
+
+(async () => {
+  await CartState.refresh();
+  renderNavbar();
+
+  // Categories
+  try {
+    const cats = await categoryApi.getAll();
+    const grid = document.getElementById('categories-grid');
+    if (cats.length === 0) { grid.innerHTML = '<p class="text-muted">No categories yet.</p>'; }
+    else {
+      grid.innerHTML = cats.slice(0, 8).map(c => `
+        <a href="/pages/products.html?categoryId=${c.id}"
+           style="display:flex;flex-direction:column;align-items:center;gap:.5rem;padding:1.25rem;
+                  background:var(--surface);border-radius:var(--radius-lg);border:2px solid var(--border);
+                  transition:all .2s;text-align:center;font-size:.875rem;font-weight:600;color:var(--text)"
+           onmouseover="this.style.borderColor='var(--primary)';this.style.color='var(--primary)';this.style.transform='translateY(-2px)'"
+           onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--text)';this.style.transform=''">
+          <span style="font-size:2rem">🏷️</span>${c.name}
+        </a>`).join('');
+    }
+  } catch {}
+
+  // Products
+  try {
+    const data = await productApi.getAll({ size: 8, page: 0 });
+    const grid = document.getElementById('products-grid');
+    const items = data.content || [];
+    if (items.length === 0) { grid.innerHTML = '<p class="text-muted">No products yet.</p>'; return; }
+    grid.innerHTML = items.map(p => productCardHTML(p)).join('');
+    bindAddToCartButtons();
+  } catch (e) {
+    document.getElementById('products-grid').innerHTML = '<p class="text-muted">Failed to load products.</p>';
+  }
+})();
+
+function productCardHTML(p) {
+  const img = imgOrPlaceholder(p.imageUrl, p.name);
+  const inStock = p.stock > 0;
+  return `
+  <div class="product-card">
+    <div class="product-img-wrap">
+      <a href="/pages/product-detail.html?id=${p.id}">
+        <img src="${img}" alt="${p.name}" onerror="this.src='${imgOrPlaceholder('', p.name)}'"/>
+      </a>
+      ${!inStock ? '<div class="out-of-stock-overlay">Out of Stock</div>' : ''}
+      ${inStock && p.stock <= 5 ? `<span class="badge badge-warning stock-badge">Only ${p.stock} left!</span>` : ''}
+    </div>
+    <div class="product-info">
+      ${p.category ? `<span class="product-category">${p.category.name}</span>` : ''}
+      <a href="/pages/product-detail.html?id=${p.id}" class="product-name">${p.name}</a>
+      <p class="product-desc">${(p.description||'').substring(0,80)}${(p.description||'').length>80?'…':''}</p>
+      <div class="product-footer">
+        <span class="product-price">${formatCurrency(p.price)}</span>
+        <button class="btn btn-primary btn-sm add-to-cart-btn" data-product='${JSON.stringify({id:p.id,name:p.name,price:p.price,imageUrl:p.imageUrl,stock:p.stock})}' ${!inStock?'disabled':''}>
+          🛒 Add
+        </button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function bindAddToCartButtons() {
+  document.querySelectorAll('.add-to-cart-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const user = Auth.getUser();
+      if (!user) { toast.warn('Please login to add items to cart'); window.location.href='/pages/login.html'; return; }
+      const p = JSON.parse(btn.dataset.product);
+      btn.disabled = true;
+      try {
+        await cartApi.addItem(user.id, { productId: p.id, productName: p.name, productImageUrl: p.imageUrl, price: p.price, quantity: 1 });
+        CartState.set(CartState.count + 1);
+        toast.success(p.name + ' added to cart!');
+      } catch (e) { toast.error(e.message); }
+      finally { btn.disabled = false; }
+    });
+  });
+}
+</script>
+</body>
+</html>

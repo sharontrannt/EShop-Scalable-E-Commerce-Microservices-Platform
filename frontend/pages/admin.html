@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>EShop — Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div id="navbar-placeholder"></div>
+
+<div class="admin-layout">
+  <!-- Sidebar -->
+  <aside class="admin-sidebar">
+    <div class="sidebar-label">Admin Panel</div>
+    <a href="#" data-tab="dashboard" class="active">📊 Dashboard</a>
+    <a href="#" data-tab="products">🛍️ Products</a>
+    <a href="#" data-tab="orders">📦 Orders</a>
+    <a href="#" data-tab="categories">🏷️ Categories</a>
+  </aside>
+
+  <!-- Main -->
+  <main class="admin-main" id="admin-content">
+    <p class="text-muted">Loading…</p>
+  </main>
+</div>
+
+<!-- Product Modal -->
+<div class="modal-overlay hidden" id="product-modal">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <h3 id="modal-title">Add Product</h3>
+      <button class="modal-close" id="modal-close">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="product-form">
+        <div class="form-group"><label class="form-label">Name *</label><input class="form-control" id="pf-name" required/></div>
+        <div class="form-group"><label class="form-label">Description</label><textarea class="form-control" id="pf-desc" rows="3"></textarea></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 1rem">
+          <div class="form-group"><label class="form-label">Price *</label><input class="form-control" type="number" step=".01" id="pf-price" required/></div>
+          <div class="form-group"><label class="form-label">Stock *</label><input class="form-control" type="number" id="pf-stock" required/></div>
+        </div>
+        <div class="form-group"><label class="form-label">SKU</label><input class="form-control" id="pf-sku"/></div>
+        <div class="form-group"><label class="form-label">Image URL</label><input class="form-control" type="url" id="pf-img"/></div>
+        <div class="form-group"><label class="form-label">Category</label>
+          <select class="form-control" id="pf-cat"><option value="">No category</option></select>
+        </div>
+        <div id="pf-error" style="display:none;color:var(--danger);font-size:.875rem;margin-bottom:.75rem"></div>
+        <div style="display:flex;gap:.75rem">
+          <button type="submit" class="btn btn-primary" id="pf-save">Save Product</button>
+          <button type="button" class="btn btn-secondary" id="pf-cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+let activeTab = 'dashboard';
+let categories = [];
+let editingProductId = null;
+
+(async () => {
+  if (!requireLogin()) return;
+  if (!Auth.isAdmin()) { window.location.href = '/index.html'; return; }
+  await CartState.refresh();
+  renderNavbar();
+  categories = await categoryApi.getAll().catch(() => []);
+  populateCatSelect();
+  setTab('dashboard');
+
+  document.querySelectorAll('.admin-sidebar a[data-tab]').forEach(a => {
+    a.addEventListener('click', e => { e.preventDefault(); setTab(a.dataset.tab); });
+  });
+
+  document.getElementById('modal-close').addEventListener('click', closeModal);
+  document.getElementById('pf-cancel').addEventListener('click', closeModal);
+  document.getElementById('product-form').addEventListener('submit', saveProduct);
+})();
+
+function setTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.admin-sidebar a').forEach(a => {
+    a.classList.toggle('active', a.dataset.tab === tab);
+  });
+  const content = document.getElementById('admin-content');
+  content.innerHTML = '<p class="text-muted">Loading…</p>';
+  if (tab === 'dashboard')  renderDashboard();
+  if (tab === 'products')   renderProducts();
+  if (tab === 'orders')     renderOrders();
+  if (tab === 'categories') renderCategories();
+}
+
+/* ── Dashboard ── */
+async function renderDashboard() {
+  try {
+    const [prods, orders] = await Promise.all([productApi.getAll({size:1}), orderApi.getAll()]);
+    const revenue = orders.filter(o=>o.status!=='CANCELLED').reduce((s,o)=>s+parseFloat(o.totalAmount||0),0);
+    document.getElementById('admin-content').innerHTML = `
+      <h2 style="font-weight:700;margin-bottom:1.5rem">Dashboard</h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.25rem;margin-bottom:2rem">
+        ${[
+          ['📦','Total Products', prods.totalElements||0,'var(--primary)'],
+          ['🛒','Total Orders',   orders.length,        'var(--success)'],
+          ['💰','Revenue',        '$'+revenue.toFixed(2),'var(--warning)'],
+          ['✅','Delivered',      orders.filter(o=>o.status==='DELIVERED').length, '#8b5cf6'],
+        ].map(([icon,label,val,color])=>`
+          <div class="card"><div class="card-body" style="display:flex;gap:1rem;align-items:center">
+            <div style="width:52px;height:52px;border-radius:var(--radius);background:${color}22;color:${color};font-size:1.4rem;display:flex;align-items:center;justify-content:center">${icon}</div>
+            <div><p class="text-muted text-sm">${label}</p><p style="font-weight:800;font-size:1.4rem">${val}</p></div>
+          </div></div>`).join('')}
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <h3 style="font-weight:700;margin-bottom:1rem">Recent Orders</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Order #</th><th>Date</th><th>Total</th><th>Status</th></tr></thead>
+              <tbody>
+                ${orders.slice(0,8).map(o=>`<tr><td><strong>${o.orderNumber}</strong></td><td>${formatDate(o.createdAt)}</td><td style="color:var(--primary);font-weight:700">${formatCurrency(o.totalAmount)}</td><td>${statusBadge(o.status)}</td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('admin-content').innerHTML = `<p class="text-muted">${e.message}</p>`; }
+}
+
+/* ── Products ── */
+async function renderProducts() {
+  try {
+    const data = await productApi.getAll({ size:100 });
+    const items = data.content || [];
+    document.getElementById('admin-content').innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem">
+        <h2 style="font-weight:700">Products (${items.length})</h2>
+        <button class="btn btn-primary" id="add-prod-btn">＋ Add Product</button>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Category</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${items.map(p=>`
+                <tr>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:.75rem">
+                      <img src="${imgOrPlaceholder(p.imageUrl,p.name)}" onerror="this.src='${imgOrPlaceholder('',p.name)}'"
+                        style="width:40px;height:40px;object-fit:cover;border-radius:6px"/>
+                      <div>
+                        <p style="font-weight:600;font-size:.875rem">${p.name}</p>
+                        ${p.sku?`<p class="text-muted" style="font-size:.75rem">SKU:${p.sku}</p>`:''}
+                      </div>
+                    </div>
+                  </td>
+                  <td style="font-weight:600">${formatCurrency(p.price)}</td>
+                  <td><span class="badge ${p.stock===0?'badge-danger':p.stock<=5?'badge-warning':'badge-success'}">${p.stock}</span></td>
+                  <td class="text-muted">${p.category?.name||'—'}</td>
+                  <td><span class="badge ${p.active?'badge-success':'badge-secondary'}">${p.active?'Active':'Inactive'}</span></td>
+                  <td>
+                    <div style="display:flex;gap:.4rem">
+                      <button class="btn btn-secondary btn-sm" onclick="openEditProduct(${p.id})">✏️</button>
+                      <button class="btn btn-sm" style="background:#fee2e2;color:var(--danger);border:none" onclick="deleteProduct(${p.id})">🗑️</button>
+                    </div>
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    document.getElementById('add-prod-btn').addEventListener('click', () => openProductModal());
+  } catch(e) { document.getElementById('admin-content').innerHTML = `<p class="text-muted">${e.message}</p>`; }
+}
+
+async function openProductModal(productId) {
+  editingProductId = productId || null;
+  document.getElementById('modal-title').textContent = productId ? 'Edit Product' : 'Add Product';
+  document.getElementById('pf-error').style.display = 'none';
+
+  if (productId) {
+    const p = await productApi.getById(productId).catch(()=>null);
+    if (p) {
+      document.getElementById('pf-name').value  = p.name;
+      document.getElementById('pf-desc').value  = p.description || '';
+      document.getElementById('pf-price').value = p.price;
+      document.getElementById('pf-stock').value = p.stock;
+      document.getElementById('pf-sku').value   = p.sku || '';
+      document.getElementById('pf-img').value   = p.imageUrl || '';
+      document.getElementById('pf-cat').value   = p.category?.id || '';
+    }
+  } else {
+    document.getElementById('product-form').reset();
+  }
+  document.getElementById('product-modal').classList.remove('hidden');
+}
+
+async function openEditProduct(id) { await openProductModal(id); }
+
+function closeModal() { document.getElementById('product-modal').classList.add('hidden'); editingProductId = null; }
+
+async function saveProduct(e) {
+  e.preventDefault();
+  const btn = document.getElementById('pf-save');
+  const errEl = document.getElementById('pf-error');
+  btn.disabled = true;
+  errEl.style.display = 'none';
+  const data = {
+    name:        document.getElementById('pf-name').value,
+    description: document.getElementById('pf-desc').value,
+    price:       parseFloat(document.getElementById('pf-price').value),
+    stock:       parseInt(document.getElementById('pf-stock').value),
+    sku:         document.getElementById('pf-sku').value || null,
+    imageUrl:    document.getElementById('pf-img').value || null,
+    categoryId:  document.getElementById('pf-cat').value || null,
+  };
+  try {
+    if (editingProductId) await productApi.update(editingProductId, data);
+    else                  await productApi.create(data);
+    toast.success(editingProductId ? 'Product updated' : 'Product created');
+    closeModal(); renderProducts();
+  } catch(err) {
+    errEl.textContent = err.message; errEl.style.display = 'block';
+  } finally { btn.disabled = false; }
+}
+
+async function deleteProduct(id) {
+  if (!confirm('Delete this product?')) return;
+  try { await productApi.delete(id); toast.success('Deleted'); renderProducts(); }
+  catch(e) { toast.error(e.message); }
+}
+
+function populateCatSelect() {
+  const sel = document.getElementById('pf-cat');
+  sel.innerHTML = '<option value="">No category</option>';
+  categories.forEach(c => { const o = document.createElement('option'); o.value=c.id; o.textContent=c.name; sel.appendChild(o); });
+}
+
+/* ── Orders ── */
+async function renderOrders() {
+  try {
+    const orders = await orderApi.getAll();
+    document.getElementById('admin-content').innerHTML = `
+      <h2 style="font-weight:700;margin-bottom:1.5rem">All Orders (${orders.length})</h2>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Order #</th><th>Date</th><th>User</th><th>Items</th><th>Total</th><th>Status</th><th>Update</th></tr></thead>
+            <tbody id="orders-tbody">
+              ${orders.map(o=>`
+                <tr data-order-id="${o.id}">
+                  <td><strong style="font-size:.8rem">${o.orderNumber}</strong></td>
+                  <td class="text-muted">${formatDate(o.createdAt)}</td>
+                  <td class="text-muted">User #${o.userId}</td>
+                  <td>${o.items?.length||0}</td>
+                  <td style="color:var(--primary);font-weight:700">${formatCurrency(o.totalAmount)}</td>
+                  <td>${statusBadge(o.status)}</td>
+                  <td>
+                    <select class="form-control" style="font-size:.8rem;padding:.3rem .5rem" onchange="updateOrderStatus(${o.id}, this.value, this)">
+                      ${['PENDING','CONFIRMED','PROCESSING','SHIPPED','DELIVERED','CANCELLED'].map(s=>`<option value="${s}" ${s===o.status?'selected':''}>${s}</option>`).join('')}
+                    </select>
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('admin-content').innerHTML = `<p class="text-muted">${e.message}</p>`; }
+}
+
+async function updateOrderStatus(id, status, sel) {
+  try {
+    await orderApi.updateStatus(id, { status });
+    const row = sel.closest('tr');
+    row.querySelector('.badge').outerHTML = statusBadge(status);
+    toast.success('Status updated');
+  } catch(e) { toast.error(e.message); }
+}
+
+/* ── Categories ── */
+async function renderCategories() {
+  document.getElementById('admin-content').innerHTML = `
+    <h2 style="font-weight:700;margin-bottom:1.5rem">Categories</h2>
+    <div class="grid-2" style="align-items:start">
+      <div class="card">
+        <div class="card-body">
+          <h3 style="font-weight:700;margin-bottom:1rem">Add Category</h3>
+          <form id="cat-form">
+            <div class="form-group"><label class="form-label">Name *</label><input class="form-control" id="cat-name" required placeholder="Category name"/></div>
+            <div class="form-group"><label class="form-label">Description</label><input class="form-control" id="cat-desc" placeholder="Description"/></div>
+            <div class="form-group"><label class="form-label">Image URL</label><input class="form-control" type="url" id="cat-img" placeholder="https://…"/></div>
+            <button type="submit" class="btn btn-primary">＋ Create</button>
+          </form>
+        </div>
+      </div>
+      <div id="cats-list"></div>
+    </div>`;
+
+  await loadCatsList();
+
+  document.getElementById('cat-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      await categoryApi.create({ name:document.getElementById('cat-name').value, description:document.getElementById('cat-desc').value, imageUrl:document.getElementById('cat-img').value||null });
+      toast.success('Category created');
+      document.getElementById('cat-form').reset();
+      categories = await categoryApi.getAll();
+      populateCatSelect();
+      await loadCatsList();
+    } catch(err) { toast.error(err.message); }
+  });
+}
+
+async function loadCatsList() {
+  const list = document.getElementById('cats-list');
+  if (!list) return;
+  const cats = await categoryApi.getAll().catch(()=>[]);
+  list.innerHTML = cats.length === 0
+    ? '<p class="text-muted">No categories yet.</p>'
+    : cats.map(c=>`
+        <div class="card" style="margin-bottom:.75rem">
+          <div class="card-body" style="display:flex;justify-content:space-between;align-items:center;padding:.875rem 1rem">
+            <div><p style="font-weight:600">${c.name}</p>${c.description?`<p class="text-muted text-sm">${c.description}</p>`:''}</div>
+            <span class="badge badge-primary">ID: ${c.id}</span>
+          </div>
+        </div>`).join('');
+}
+</script>
+</body>
+</html>

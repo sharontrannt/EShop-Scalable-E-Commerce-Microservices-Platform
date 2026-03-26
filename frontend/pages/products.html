@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>EShop — Products</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div id="navbar-placeholder"></div>
+
+<div class="page container">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem">
+    <h1 style="font-size:1.75rem;font-weight:700">
+      Products <span id="total-count" class="text-muted text-sm" style="font-weight:400"></span>
+    </h1>
+  </div>
+
+  <div style="display:grid;grid-template-columns:240px 1fr;gap:2rem;align-items:start">
+    <!-- Sidebar -->
+    <aside>
+      <div class="card">
+        <div class="card-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+            <strong>🔍 Filters</strong>
+            <button class="btn btn-secondary btn-sm" id="clear-filters">✕ Clear</button>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Search</label>
+            <input class="form-control" id="search-input" placeholder="Search products…"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Category</label>
+            <select class="form-control" id="cat-select">
+              <option value="">All categories</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Price range</label>
+            <div style="display:flex;gap:.5rem">
+              <input class="form-control" type="number" id="min-price" placeholder="Min" style="width:50%"/>
+              <input class="form-control" type="number" id="max-price" placeholder="Max" style="width:50%"/>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-full" id="apply-filters">Apply Filters</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Grid -->
+    <div>
+      <div id="products-grid" class="grid-4" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr));min-height:300px"></div>
+      <div id="pagination" style="display:flex;justify-content:center;gap:.5rem;margin-top:2rem"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+let currentPage = 0;
+const params = new URLSearchParams(window.location.search);
+
+(async () => {
+  await CartState.refresh();
+  renderNavbar();
+
+  // Pre-fill from URL
+  if (params.get('keyword'))    document.getElementById('search-input').value = params.get('keyword');
+  if (params.get('categoryId')) document.getElementById('cat-select').value   = params.get('categoryId');
+
+  // Load categories
+  try {
+    const cats = await categoryApi.getAll();
+    const sel = document.getElementById('cat-select');
+    cats.forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
+    if (params.get('categoryId')) sel.value = params.get('categoryId');
+  } catch {}
+
+  await loadProducts(0);
+
+  document.getElementById('apply-filters').addEventListener('click', () => loadProducts(0));
+  document.getElementById('clear-filters').addEventListener('click', () => {
+    document.getElementById('search-input').value = '';
+    document.getElementById('cat-select').value = '';
+    document.getElementById('min-price').value = '';
+    document.getElementById('max-price').value = '';
+    loadProducts(0);
+  });
+  document.getElementById('search-input').addEventListener('keydown', e => { if (e.key === 'Enter') loadProducts(0); });
+})();
+
+async function loadProducts(page) {
+  currentPage = page;
+  const grid = document.getElementById('products-grid');
+  grid.innerHTML = Array(6).fill('<div class="skeleton" style="height:300px"></div>').join('');
+
+  const p = { page, size: 12 };
+  const keyword = document.getElementById('search-input').value.trim();
+  const catId   = document.getElementById('cat-select').value;
+  const minP    = document.getElementById('min-price').value;
+  const maxP    = document.getElementById('max-price').value;
+  if (keyword) p.keyword    = keyword;
+  if (catId)   p.categoryId = catId;
+  if (minP)    p.minPrice   = minP;
+  if (maxP)    p.maxPrice   = maxP;
+
+  try {
+    const data = await productApi.getAll(p);
+    const items = data.content || [];
+    document.getElementById('total-count').textContent = `(${data.totalElements || 0})`;
+
+    if (items.length === 0) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="icon">📦</div><p>No products found</p><p class="text-muted text-sm">Try adjusting your filters</p></div>`;
+    } else {
+      grid.innerHTML = items.map(p => productCardHTML(p)).join('');
+      bindAddToCartButtons();
+    }
+
+    // Pagination
+    const pag = document.getElementById('pagination');
+    pag.innerHTML = '';
+    for (let i = 0; i < (data.totalPages || 1); i++) {
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-sm ' + (i === page ? 'btn-primary' : 'btn-secondary');
+      btn.textContent = i + 1;
+      btn.addEventListener('click', () => loadProducts(i));
+      pag.appendChild(btn);
+    }
+  } catch (e) {
+    grid.innerHTML = `<p class="text-muted">Failed to load products: ${e.message}</p>`;
+  }
+}
+
+function productCardHTML(p) {
+  const img = imgOrPlaceholder(p.imageUrl, p.name);
+  const inStock = p.stock > 0;
+  return `
+  <div class="product-card">
+    <div class="product-img-wrap">
+      <a href="/pages/product-detail.html?id=${p.id}">
+        <img src="${img}" alt="${p.name}" onerror="this.src='${imgOrPlaceholder('',p.name)}'"/>
+      </a>
+      ${!inStock ? '<div class="out-of-stock-overlay">Out of Stock</div>' : ''}
+      ${inStock && p.stock <= 5 ? `<span class="badge badge-warning stock-badge">Only ${p.stock}!</span>` : ''}
+    </div>
+    <div class="product-info">
+      ${p.category ? `<span class="product-category">${p.category.name}</span>` : ''}
+      <a href="/pages/product-detail.html?id=${p.id}" class="product-name">${p.name}</a>
+      <p class="product-desc">${(p.description||'').substring(0,80)}${(p.description||'').length>80?'…':''}</p>
+      <div class="product-footer">
+        <span class="product-price">${formatCurrency(p.price)}</span>
+        <button class="btn btn-primary btn-sm add-to-cart-btn"
+          data-product='${JSON.stringify({id:p.id,name:p.name,price:p.price,imageUrl:p.imageUrl})}'
+          ${!inStock ? 'disabled' : ''}>🛒 Add</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function bindAddToCartButtons() {
+  document.querySelectorAll('.add-to-cart-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const user = Auth.getUser();
+      if (!user) { window.location.href = '/pages/login.html'; return; }
+      const p = JSON.parse(btn.dataset.product);
+      btn.disabled = true;
+      try {
+        await cartApi.addItem(user.id, { productId:p.id, productName:p.name, productImageUrl:p.imageUrl, price:p.price, quantity:1 });
+        CartState.set(CartState.count + 1);
+        toast.success(p.name + ' added!');
+      } catch(e) { toast.error(e.message); }
+      finally { btn.disabled = false; }
+    });
+  });
+}
+</script>
+</body>
+</html>

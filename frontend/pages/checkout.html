@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>EShop — Checkout</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div id="navbar-placeholder"></div>
+<div class="page container" style="max-width:860px" id="checkout-root">
+  <p class="text-muted">Loading…</p>
+</div>
+<script src="/js/app.js"></script>
+<script>
+const METHODS = [
+  { value:'CREDIT_CARD', label:'💳 Credit Card' },
+  { value:'DEBIT_CARD',  label:'💳 Debit Card' },
+  { value:'PAYPAL',      label:'🅿️ PayPal' },
+  { value:'COD',         label:'💵 Cash on Delivery' },
+];
+
+let cart = null;
+let step = 1;
+let form = { shippingAddress:'', paymentMethod:'COD', notes:'' };
+
+(async () => {
+  if (!requireLogin()) return;
+  await CartState.refresh();
+  renderNavbar();
+
+  const user = Auth.getUser();
+  try {
+    cart = await cartApi.get(user.id);
+    if (!cart.items || cart.items.length === 0) { window.location.href = '/pages/cart.html'; return; }
+    form.shippingAddress = user.address || '';
+    renderStep();
+  } catch(e) { document.getElementById('checkout-root').innerHTML = '<p class="text-muted">Failed to load cart.</p>'; }
+})();
+
+function renderStep() {
+  const root = document.getElementById('checkout-root');
+
+  const stepsHtml = `
+    <h1 style="font-weight:700;margin-bottom:1.75rem">Checkout</h1>
+    <div class="steps">
+      ${[['Shipping',1],['Payment',2],['Review',3]].map(([l,s]) => `
+        <div class="step-dot ${step > s ? 'done' : step === s ? 'active' : 'pending'}">${step > s ? '✓' : s}</div>
+        <span class="step-label" style="font-weight:${step===s?600:400};color:${step===s?'var(--text)':'var(--muted)'}">${l}</span>
+        ${s < 3 ? '<span class="step-sep">›</span>' : ''}
+      `).join('')}
+    </div>`;
+
+  const summaryHtml = `
+    <div class="card" style="position:sticky;top:80px">
+      <div class="card-body">
+        <h4 style="font-weight:700;margin-bottom:1rem">Cart (${cart.totalItems})</h4>
+        ${cart.items.map(i => `
+          <div style="display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:.45rem">
+            <span class="text-muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:155px">${i.productName} ×${i.quantity}</span>
+            <span style="font-weight:600">${formatCurrency(i.subtotal)}</span>
+          </div>`).join('')}
+        <hr class="divider"/>
+        <div style="display:flex;justify-content:space-between;font-weight:700">
+          <span>Total</span>
+          <span style="color:var(--primary)">${formatCurrency(cart.totalPrice)}</span>
+        </div>
+      </div>
+    </div>`;
+
+  let mainHtml = '';
+
+  if (step === 1) {
+    mainHtml = `
+      <div class="card">
+        <div class="card-body">
+          <h3 style="font-weight:700;margin-bottom:1.25rem">Shipping Information</h3>
+          <div class="form-group">
+            <label class="form-label">Shipping Address *</label>
+            <textarea class="form-control" id="ship-addr" rows="3" placeholder="Enter full shipping address">${form.shippingAddress}</textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Order Notes <span class="text-muted">(optional)</span></label>
+            <textarea class="form-control" id="notes" rows="2" placeholder="Special instructions…">${form.notes}</textarea>
+          </div>
+          <button class="btn btn-primary" id="to-step2">Continue to Payment →</button>
+        </div>
+      </div>`;
+  } else if (step === 2) {
+    mainHtml = `
+      <div class="card">
+        <div class="card-body">
+          <h3 style="font-weight:700;margin-bottom:1.25rem">Payment Method</h3>
+          ${METHODS.map(m => `
+            <label style="display:flex;align-items:center;gap:.75rem;padding:1rem;border:2px solid ${form.paymentMethod===m.value?'var(--primary)':'var(--border)'};border-radius:var(--radius);cursor:pointer;margin-bottom:.75rem;background:${form.paymentMethod===m.value?'#eef2ff':'var(--surface)'}">
+              <input type="radio" name="payment" value="${m.value}" ${form.paymentMethod===m.value?'checked':''} style="accent-color:var(--primary)"/>
+              <span style="font-weight:500">${m.label}</span>
+            </label>`).join('')}
+          <div style="display:flex;gap:.75rem;margin-top:1.25rem">
+            <button class="btn btn-secondary" id="back-to1">← Back</button>
+            <button class="btn btn-primary" id="to-step3">Review Order →</button>
+          </div>
+        </div>
+      </div>`;
+  } else if (step === 3) {
+    const method = METHODS.find(m => m.value === form.paymentMethod);
+    mainHtml = `
+      <div class="card">
+        <div class="card-body">
+          <h3 style="font-weight:700;margin-bottom:1.25rem">Review Your Order</h3>
+          <div style="margin-bottom:1rem">
+            <p style="font-size:.75rem;color:var(--muted);margin-bottom:.25rem">SHIPPING TO</p>
+            <p style="font-weight:500">${form.shippingAddress}</p>
+          </div>
+          <div style="margin-bottom:1rem">
+            <p style="font-size:.75rem;color:var(--muted);margin-bottom:.25rem">PAYMENT METHOD</p>
+            <p style="font-weight:500">${method?.label}</p>
+          </div>
+          <hr class="divider"/>
+          ${cart.items.map(i => `
+            <div style="display:flex;justify-content:space-between;margin-bottom:.5rem;font-size:.875rem">
+              <span>${i.productName} ×${i.quantity}</span>
+              <span>${formatCurrency(i.subtotal)}</span>
+            </div>`).join('')}
+          <hr class="divider"/>
+          <div style="display:flex;justify-content:space-between;font-weight:700;font-size:1.05rem;margin-bottom:1.5rem">
+            <span>Total</span><span style="color:var(--primary)">${formatCurrency(cart.totalPrice)}</span>
+          </div>
+          <div id="place-error" style="display:none;padding:.75rem;background:#fee2e2;border-radius:var(--radius);color:var(--danger);font-size:.875rem;margin-bottom:1rem"></div>
+          <div style="display:flex;gap:.75rem">
+            <button class="btn btn-secondary" id="back-to2">← Back</button>
+            <button class="btn btn-primary btn-lg" id="place-order-btn" style="flex:1">
+              Place Order · ${formatCurrency(cart.totalPrice)}
+            </button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  root.innerHTML = `
+    ${stepsHtml}
+    <div style="display:grid;grid-template-columns:1fr 300px;gap:2rem;align-items:start">
+      <div>${mainHtml}</div>
+      ${summaryHtml}
+    </div>`;
+
+  // Bind events
+  document.getElementById('to-step2')?.addEventListener('click', () => {
+    const addr = document.getElementById('ship-addr').value.trim();
+    if (!addr) { toast.warn('Please enter a shipping address'); return; }
+    form.shippingAddress = addr;
+    form.notes = document.getElementById('notes').value;
+    step = 2; renderStep();
+  });
+
+  document.getElementById('back-to1')?.addEventListener('click', () => { step = 1; renderStep(); });
+
+  document.querySelectorAll('input[name="payment"]').forEach(r => {
+    r.addEventListener('change', () => { form.paymentMethod = r.value; renderStep(); });
+  });
+
+  document.getElementById('to-step3')?.addEventListener('click', () => { step = 3; renderStep(); });
+  document.getElementById('back-to2')?.addEventListener('click', () => { step = 2; renderStep(); });
+
+  document.getElementById('place-order-btn')?.addEventListener('click', placeOrder);
+}
+
+async function placeOrder() {
+  const btn = document.getElementById('place-order-btn');
+  const errEl = document.getElementById('place-error');
+  btn.disabled = true; btn.textContent = 'Placing Order…';
+  errEl.style.display = 'none';
+
+  const user = Auth.getUser();
+  try {
+    const orderRes = await orderApi.create({
+      userId: user.id,
+      items: cart.items.map(i => ({ productId:i.productId, productName:i.productName, productImageUrl:i.productImageUrl, price:i.price, quantity:i.quantity })),
+      shippingAddress: form.shippingAddress,
+      paymentMethod: form.paymentMethod,
+      notes: form.notes,
+    });
+
+    const payRes = await paymentApi.process({
+      orderId: orderRes.id, userId: user.id, orderNumber: orderRes.orderNumber,
+      amount: orderRes.totalAmount, currency: 'USD', paymentMethod: form.paymentMethod,
+    });
+
+    if (payRes.status === 'COMPLETED' || form.paymentMethod === 'COD') {
+      await orderApi.updateStatus(orderRes.id, { status:'CONFIRMED', paymentId: payRes.paymentId });
+      await cartApi.clear(user.id);
+      CartState.set(0);
+
+      document.getElementById('checkout-root').innerHTML = `
+        <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:1.25rem;padding:3rem 0">
+          <div style="font-size:4rem">✅</div>
+          <h1 style="font-weight:800;font-size:2rem">Order Confirmed!</h1>
+          <p class="text-muted" style="max-width:400px">Thank you for your purchase. Your order is being processed.</p>
+          <div class="card" style="width:100%;max-width:400px">
+            <div class="card-body" style="text-align:left">
+              <p><strong>Order:</strong> ${orderRes.orderNumber}</p>
+              <p><strong>Total:</strong> ${formatCurrency(orderRes.totalAmount)}</p>
+              <p><strong>Payment:</strong> ${payRes.status}</p>
+              <p><strong>Ship to:</strong> ${orderRes.shippingAddress}</p>
+            </div>
+          </div>
+          <div style="display:flex;gap:1rem">
+            <a href="/pages/orders.html" class="btn btn-secondary">My Orders</a>
+            <a href="/pages/products.html" class="btn btn-primary">Continue Shopping</a>
+          </div>
+        </div>`;
+    } else {
+      throw new Error('Payment failed: ' + (payRes.failureReason || 'Gateway declined'));
+    }
+  } catch(e) {
+    errEl.textContent = e.message;
+    errEl.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = `Place Order · ${formatCurrency(cart.totalPrice)}`;
+  }
+}
+</script>
+</body>
+</html>
